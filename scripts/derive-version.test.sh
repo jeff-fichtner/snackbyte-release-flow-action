@@ -24,7 +24,7 @@
 # after a duplicated build id, and PORT1 is its portability guard — see
 # specs/005-build-id-race/contracts/versioning.md. Rows L1-L12 are feature 006's look-up mode and
 # released-as output (L6b, L13-L14: blank mode, expect-tag) — see
-# specs/006-build-once-lookup/contracts/interface.md. Rows W1-W3 are the refused tag push: GitHub's
+# specs/006-build-once-lookup/contracts/interface.md. Rows W1-W4 are the refused tag push: GitHub's
 # refusal of a tag on a commit whose workflow files no branch tip has (request #c31846).
 set -uo pipefail
 
@@ -735,7 +735,7 @@ W="$(fresh_repo)"; ( cd "$W"; git checkout -q main
   before="$(tagset)"
   assert L14 "v${PKG_MM}.2|FAIL|${before}" "${look_tag}|$(derive_full main EXPECT_TAG="$look_tag")|$(tagset)" )
 
-# W1-W3 — the push is refused (request #c31846). GitHub refuses a GITHUB_TOKEN tag on a commit whose
+# W1-W4 — the push is refused (request #c31846). GitHub refuses a GITHUB_TOKEN tag on a commit whose
 #   workflow files no branch tip has; a pre-receive hook on the local origin stands in for it.
 # refuse_tags <work-dir> <message> -> the origin rejects every push, printing <message>.
 refuse_tags() {
@@ -754,7 +754,8 @@ W="$(fresh_repo)"; ( cd "$W"; git checkout -q main; refuse_tags "$W" "$GH_REFUSA
   rc="$(derive main)"
   case "$log" in *"::error title=Tag refused: workflow files changed since this commit::GitHub refused v${PKG_MM}.0."*) e=yes ;; *) e=no ;; esac
   case "$log" in *"git push origin v${PKG_MM}.0"*) h=yes ;; *) h=no ;; esac
-  assert W1 "FAIL|yes|yes|" "${rc}|${e}|${h}|$(git ls-remote --tags origin)" )
+  case "$log" in *"check first: git ls-remote --tags origin v${PKG_MM}.0."*"next free patch number"*) c=yes ;; *) c=no ;; esac
+  assert W1 "FAIL|yes|yes|yes|" "${rc}|${e}|${h}|${c}|$(git ls-remote --tags origin)" )
 
 # W2 — the OAuth wording of the same refusal gets the same explanation.
 W="$(fresh_repo)"; ( cd "$W"; git checkout -q main; refuse_tags "$W" "$OAUTH_REFUSAL"
@@ -769,6 +770,13 @@ W="$(fresh_repo)"; ( cd "$W"; git checkout -q main; refuse_tags "$W" "tag rule s
   case "$log" in *"::error title=Tag refused"*) e=yes ;; *) e=no ;; esac
   case "$log" in *"tag rule says no"*) g=yes ;; *) g=no ;; esac
   assert W3 "FAIL|no|yes" "$(derive main)|${e}|${g}" )
+
+# W4 — package-json: the hand-push says a taken version means releasing this commit needs a new one.
+W="$(fresh_repo)"; ( cd "$W"; git checkout -q main; set_pkg 1.4.0; refuse_tags "$W" "$GH_REFUSAL"
+  log="$(derive_log main VERSION_STRATEGY=package-json)"
+  case "$log" in *"check first: git ls-remote --tags origin v1.4.0."*"needs a new version"*) c=yes ;; *) c=no ;; esac
+  case "$log" in *"next free patch number"*) b=yes ;; *) b=no ;; esac
+  assert W4 "yes|no|" "${c}|${b}|$(git ls-remote --tags origin)" )
 
 echo ""
 P="$(wc -l < "$PASS_F" | tr -d ' ')"; F="$(wc -l < "$FAIL_F" | tr -d ' ')"

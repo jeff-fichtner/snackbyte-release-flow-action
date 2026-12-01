@@ -314,8 +314,10 @@ trigger another workflow run (GitHub's recursion guard). That is fine, and delib
 deploy as a chained `needs:` job in the *same* run, so no second event is required.
 
 One case is beyond the `GITHUB_TOKEN`: a tag on a commit that the branch has already moved past,
-when a later commit changed a workflow file. It is rare, nothing is lost when it happens, and it
-needs no standing token. **Tag refused after a workflow change** under Gotchas says what to do.
+when a later commit changed a workflow file. It comes up whenever merges land close together and
+one of them changes a workflow (a Dependabot bump of a pinned action is one), since the recipes
+queue release runs. Nothing is lost when it happens, and it needs no standing token. **Tag refused
+after a workflow change** under Gotchas says what to do.
 
 ---
 
@@ -871,8 +873,13 @@ this number on this exact tree, e.g. `v1.4.7-dev` on a promotion; empty for new 
     entry helps: a `GITHUB_TOKEN` cannot be given the workflows permission.
   - **To release that exact commit anyway** (a rollback target, say): push the tag yourself, from
     a clone, with credentials that can change workflows (`gh auth login` asks for the `workflow`
-    scope). The run's error names the exact commands. Its deploy does not run, since a tag pushed
-    by hand starts no workflow in these recipes; deploy it the way you deploy any existing tag.
+    scope). Check the number first: the refused run made no tag, so the run for the newer commit
+    usually derived the same number and took it (`git ls-remote --tags origin <tag>` prints it if
+    so). If it is free, push it as the run's error shows. If it is taken, tag the commit with the
+    next free patch number under `build-id`; under `package-json` the newer commit was released as
+    that version, so releasing this one needs a new version. Its deploy does not run, since a tag
+    pushed by hand starts no workflow in these recipes; deploy it the way you deploy any existing
+    tag.
   - Releases after v1.2.8 name this cause in the run's error; older pins show only git's refusal.
 - **The Action tags; it does not deploy or publish.** The tag is the trigger; the deploy/`npm publish`
   is your step, keyed off the outputs.
